@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>背调报告 · 教育信息智能提取</title>
+  <meta name="description" content="上传背景调查报告 PDF，AI 智能提取候选人教育经历，精准区分全日制与非全日制。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ============ CSS 变量 & 基础重置 ============ */
+    :root {
+      --bg-1: #0a0e1a;
+      --bg-2: #0f1629;
+      --glass: rgba(255, 255, 255, 0.04);
+      --glass-border: rgba(255, 255, 255, 0.08);
+      --glass-hover: rgba(255, 255, 255, 0.07);
+      --accent: #4f8ef7;
+      --accent-2: #7c5cfc;
+      --accent-glow: rgba(79, 142, 247, 0.35);
+      --success: #22c55e;
+      --success-bg: rgba(34, 197, 94, 0.12);
+      --error: #f87171;
+      --error-bg: rgba(248, 113, 113, 0.12);
+      --warning: #fbbf24;
+      --text-1: #f1f5f9;
+      --text-2: #94a3b8;
+      --text-3: #475569;
+      --radius: 16px;
+      --radius-sm: 10px;
+      --shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: var(--bg-1);
+      color: var(--text-1);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ============ 背景动画 ============ */
+    .bg-orbs {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.3;
+      animation: floatOrb 12s ease-in-out infinite;
+    }
+    .orb-1 { width: 500px; height: 500px; background: radial-gradient(circle, #4f8ef7, transparent); top: -150px; left: -100px; animation-delay: 0s; }
+    .orb-2 { width: 400px; height: 400px; background: radial-gradient(circle, #7c5cfc, transparent); bottom: -100px; right: -80px; animation-delay: -4s; }
+    .orb-3 { width: 300px; height: 300px; background: radial-gradient(circle, #06b6d4, transparent); top: 40%; left: 50%; animation-delay: -8s; }
+
+    @keyframes floatOrb {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      33% { transform: translate(30px, -30px) scale(1.05); }
+      66% { transform: translate(-20px, 20px) scale(0.95); }
+    }
+
+    /* ============ 布局 ============ */
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 40px 20px 80px;
+    }
+
+    /* ============ 头部 ============ */
+    header {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+
+    .logo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: 100px;
+      padding: 6px 16px;
+      font-size: 12px;
+      color: var(--accent);
+      letter-spacing: 0.5px;
+      margin-bottom: 24px;
+    }
+    .logo-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); box-shadow: 0 0 8px var(--success); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    h1 {
+      font-size: clamp(28px, 5vw, 42px);
+      font-weight: 700;
+      line-height: 1.2;
+      margin-bottom: 14px;
+      background: linear-gradient(135deg, #fff 0%, #94a3b8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    h1 span {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      color: var(--text-2);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    /* ============ 卡片 ============ */
+    .card {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: var(--shadow);
+    }
+
+    /* ============ 上传区域 ============ */
+    .upload-zone {
+      padding: 40px 32px;
+      margin-bottom: 24px;
+    }
+
+    .drop-area {
+      border: 2px dashed rgba(79, 142, 247, 0.3);
+      border-radius: var(--radius-sm);
+      padding: 48px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      position: relative;
+      background: rgba(79, 142, 247, 0.03);
+    }
+    .drop-area:hover, .drop-area.drag-over {
+      border-color: var(--accent);
+      background: rgba(79, 142, 247, 0.08);
+      box-shadow: 0 0 30px var(--accent-glow);
+    }
+
+    .drop-icon {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 20px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 24px var(--accent-glow);
+      transition: transform 0.3s;
+    }
+    .drop-area:hover .drop-icon { transform: translateY(-4px) scale(1.05); }
+    .drop-icon svg { width: 30px; height: 30px; fill: white; }
+
+    .drop-title { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+    .drop-sub { font-size: 13px; color: var(--text-2); margin-bottom: 20px; }
+
+    .btn-upload {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 24px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.3s;
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+    .btn-upload:hover { transform: translateY(-2px); box-shadow: 0 8px 24px var(--accent-glow); }
+    .btn-upload:active { transform: translateY(0); }
+
+    #fileInput { display: none; }
+
+    /* ============ 文件列表 ============ */
+    .file-list-section {
+      display: none;
+      padding: 0 32px 32px;
+    }
+    .file-list-section.visible { display: block; }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .section-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-2);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+    .btn-clear {
+      background: none;
+      border: 1px solid var(--glass-border);
+      color: var(--text-2);
+      border-radius: 8px;
+      padding: 4px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-clear:hover { border-color: var(--error); color: var(--error); }
+
+    .file-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+
+    .file-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      transition: all 0.2s;
+    }
+    .file-item.processing { border-color: rgba(79, 142, 247, 0.3); }
+    .file-item.done { border-color: rgba(34, 197, 94, 0.3); background: rgba(34, 197, 94, 0.04); }
+    .file-item.error { border-color: rgba(248, 113, 113, 0.3); background: rgba(248, 113, 113, 0.04); }
+
+    .file-icon {
+      width: 36px;
+      height: 36px;
+      background: rgba(255, 77, 77, 0.15);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: #f87171;
+    }
+
+    .file-info { flex: 1; min-width: 0; }
+    .file-name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-size { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+
+    .file-status {
+      flex-shrink: 0;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 20px;
+    }
+    .status-waiting { background: rgba(148, 163, 184, 0.12); color: var(--text-2); }
+    .status-processing { background: rgba(79, 142, 247, 0.15); color: var(--accent); }
+    .status-done { background: var(--success-bg); color: var(--success); }
+    .status-error { background: var(--error-bg); color: var(--error); }
+
+    .file-remove {
+      background: none;
+      border: none;
+      color: var(--text-3);
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 6px;
+      transition: color 0.2s;
+      display: flex;
+    }
+    .file-remove:hover { color: var(--error); }
+
+    /* ============ 操作按钮 ============ */
+    .actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-primary {
+      flex: 1;
+      min-width: 180px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: white;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 14px 24px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+      box-shadow: 0 4px 20px var(--accent-glow);
+    }
+    .btn-primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 32px var(--accent-glow); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-secondary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      color: var(--text-1);
+      border-radius: var(--radius-sm);
+      padding: 14px 20px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-secondary:hover { background: var(--glass-hover); border-color: rgba(255,255,255,0.15); }
+
+    /* ============ 进度条 ============ */
+    .progress-section {
+      display: none;
+      margin-top: 20px;
+      padding: 20px 32px;
+      border-top: 1px solid var(--glass-border);
+    }
+    .progress-section.visible { display: block; }
+
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      color: var(--text-2);
+      margin-bottom: 10px;
+    }
+    .progress-track {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 100px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      border-radius: 100px;
+      transition: width 0.5s ease;
+      width: 0%;
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    /* ============ 结果区域 ============ */
+    .results-section {
+      display: none;
+      margin-top: 24px;
+    }
+    .results-section.visible { display: block; }
+
+    .results-card { padding: 28px 32px; }
+
+    .results-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .results-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 17px;
+      font-weight: 600;
+    }
+    .results-badge {
+      background: var(--success-bg);
+      color: var(--success);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 100px;
+    }
+    .results-actions { display: flex; gap: 8px; }
+
+    .btn-icon {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      color: var(--text-2);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-icon:hover { background: var(--glass-hover); color: var(--text-1); }
+    .btn-icon.copied { border-color: var(--success); color: var(--success); background: var(--success-bg); }
+
+    /* ============ 单个结果项 ============ */
+    .result-items { display: flex; flex-direction: column; gap: 16px; }
+
+    .result-item {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    .result-item-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      background: rgba(255, 255, 255, 0.02);
+      border-bottom: 1px solid var(--glass-border);
+    }
+    .result-file-icon { font-size: 14px; }
+    .result-filename { font-size: 13px; font-weight: 500; color: var(--text-2); flex: 1; }
+    .result-status-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 100px;
+    }
+    .result-status-badge.success { background: var(--success-bg); color: var(--success); }
+    .result-status-badge.fail { background: var(--error-bg); color: var(--error); }
+
+    .result-content { padding: 16px; }
+
+    .edu-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .edu-line:last-child { border-bottom: none; padding-bottom: 0; }
+    .edu-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+      margin-top: 7px;
+    }
+
+    .edu-school { font-weight: 500; }
+    .edu-level {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: 6px;
+    }
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+    .tag-fulltime { background: rgba(79, 142, 247, 0.15); color: var(--accent); border: 1px solid rgba(79, 142, 247, 0.25); }
+    .tag-parttime { background: rgba(251, 191, 36, 0.12); color: var(--warning); border: 1px solid rgba(251, 191, 36, 0.25); }
+    .tag-master { background: rgba(124, 92, 252, 0.15); color: #a78bfa; border: 1px solid rgba(124, 92, 252, 0.25); }
+    .tag-phd { background: rgba(6, 182, 212, 0.12); color: #22d3ee; border: 1px solid rgba(6, 182, 212, 0.25); }
+    .tag-college { background: rgba(34, 197, 94, 0.12); color: var(--success); border: 1px solid rgba(34, 197, 94, 0.25); }
+    .tag-unknown { background: rgba(148, 163, 184, 0.12); color: var(--text-2); border: 1px solid var(--glass-border); }
+
+    .raw-text {
+      font-family: 'Inter', monospace;
+      font-size: 13px;
+      color: var(--text-2);
+      white-space: pre-wrap;
+      line-height: 1.8;
+    }
+    .error-text { font-size: 13px; color: var(--error); line-height: 1.6; }
+
+    /* ============ 空状态/加载 ============ */
+    .spinner {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ============ Toast 通知 ============ */
+    #toast {
+      position: fixed;
+      bottom: 32px;
+      right: 32px;
+      background: rgba(15, 22, 41, 0.95);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(20px);
+      border-radius: var(--radius-sm);
+      padding: 12px 20px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-1);
+      box-shadow: var(--shadow);
+      z-index: 1000;
+      transform: translateY(80px);
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #toast.show { transform: translateY(0); opacity: 1; }
+    #toast.success { border-color: rgba(34, 197, 94, 0.4); color: var(--success); }
+    #toast.error { border-color: rgba(248, 113, 113, 0.4); color: var(--error); }
+
+    /* ============ 特性标签 ============ */
+    .features {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-top: 32px;
+    }
+    .feature-tag {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-2);
+    }
+    .feature-tag svg { width: 14px; height: 14px; opacity: 0.6; fill: currentColor; }
+
+    /* ============ 响应式 ============ */
+    @media (max-width: 600px) {
+      .container { padding: 24px 16px 60px; }
+      .upload-zone, .file-list-section, .results-card { padding: 20px; }
+      .results-header { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- 背景光晕 -->
+<div class="bg-orbs">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<!-- 主内容 -->
+<div class="container">
+
+  <!-- 头部 -->
+  <header>
+    <div class="logo-badge">
+      <span class="dot"></span>
+      HR 智能助手 · GLM-OCR 驱动
+    </div>
+    <h1>背调报告<br /><span>教育信息提取</span></h1>
+    <p class="subtitle">上传背景调查报告 PDF，AI 自动识别并结构化输出<br />候选人教育经历，精准区分全日制与非全日制</p>
+  </header>
+
+  <!-- 上传卡片 -->
+  <div class="card upload-zone" id="uploadZone">
+    <div class="drop-area" id="dropArea">
+      <div class="drop-icon">
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm-1 2 5 5h-5V4zM4 12h16v8H4v-8z"/></svg>
+      </div>
+      <p class="drop-title">拖拽 PDF 文件到此处</p>
+      <p class="drop-sub">支持批量上传 · 单个文件最大 50MB · 最多 20 个文件</p>
+      <button class="btn-upload" id="browseBtn" onclick="document.getElementById('fileInput').click()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        浏览本地文件
+      </button>
+      <input type="file" id="fileInput" accept=".pdf" multiple />
+    </div>
+
+    <!-- 文件列表 -->
+    <div class="file-list-section" id="fileListSection">
+      <div class="section-header">
+        <span class="section-title">待分析文件</span>
+        <button class="btn-clear" id="clearAllBtn">清空全部</button>
+      </div>
+      <div class="file-list" id="fileList"></div>
+      <div class="actions">
+        <button class="btn-primary" id="analyzeBtn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          开始智能解析
+        </button>
+        <button class="btn-secondary" id="addMoreBtn" onclick="document.getElementById('fileInput').click()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          添加文件
+        </button>
+      </div>
+    </div>
+
+    <!-- 进度 -->
+    <div class="progress-section" id="progressSection">
+      <div class="progress-label">
+        <span id="progressText">正在解析...</span>
+        <span id="progressCount">0 / 0</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 结果区域 -->
+  <div class="results-section" id="resultsSection">
+    <div class="card results-card">
+      <div class="results-header">
+        <div class="results-title">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          解析结果
+          <span class="results-badge" id="successCount">0 份成功</span>
+        </div>
+        <div class="results-actions">
+          <button class="btn-icon" id="copyAllBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            复制全部
+          </button>
+          <button class="btn-icon" id="exportTxtBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            导出 TXT
+          </button>
+        </div>
+      </div>
+      <div class="result-items" id="resultItems"></div>
+    </div>
+  </div>
+
+  <!-- 特性标签 -->
+  <div class="features">
+    <span class="feature-tag">
+      <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      数据本地处理
+    </span>
+    <span class="feature-tag">
+      <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      GLM-OCR 高精度识别
+    </span>
+    <span class="feature-tag">
+      <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      支持批量处理
+    </span>
+    <span class="feature-tag">
+      <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      支持 PDF 格式
+    </span>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+// ==================== 状态管理 ====================
+const state = {
+  files: [],       // { id, file, status: 'waiting'|'processing'|'done'|'error', result, error }
+  isRunning: false,
+};
+
+let toastTimer = null;
+
+// ==================== DOM 引用 ====================
+const dropArea = document.getElementById('dropArea');
+const fileInput = document.getElementById('fileInput');
+const fileListSection = document.getElementById('fileListSection');
+const fileListEl = document.getElementById('fileList');
+const analyzeBtn = document.getElementById('analyzeBtn');
+const clearAllBtn = document.getElementById('clearAllBtn');
+const progressSection = document.getElementById('progressSection');
+const progressFill = document.getElementById('progressFill');
+const progressText = document.getElementById('progressText');
+const progressCount = document.getElementById('progressCount');
+const resultsSection = document.getElementById('resultsSection');
+const resultItems = document.getElementById('resultItems');
+const successCount = document.getElementById('successCount');
+const copyAllBtn = document.getElementById('copyAllBtn');
+const exportTxtBtn = document.getElementById('exportTxtBtn');
+
+// ==================== 拖拽上传 ====================
+dropArea.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropArea.classList.add('drag-over');
+});
+dropArea.addEventListener('dragleave', () => dropArea.classList.remove('drag-over'));
+dropArea.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropArea.classList.remove('drag-over');
+  const files = Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf');
+  if (files.length === 0) { showToast('请上传 PDF 格式文件', 'error'); return; }
+  addFiles(files);
+});
+fileInput.addEventListener('change', () => {
+  addFiles(Array.from(fileInput.files));
+  fileInput.value = '';
+});
+
+// ==================== 添加文件 ====================
+function addFiles(files) {
+  files.forEach(file => {
+    if (file.size > 50 * 1024 * 1024) {
+      showToast(`文件 "${file.name}" 超过 50MB 限制`, 'error');
+      return;
+    }
+    if (state.files.length >= 20) {
+      showToast('最多同时处理 20 个文件', 'error');
+      return;
+    }
+    const id = Date.now() + Math.random().toString(36).slice(2);
+    state.files.push({ id, file, status: 'waiting', result: null, error: null });
+  });
+  renderFileList();
+  if (state.files.length > 0) fileListSection.classList.add('visible');
+}
+
+// ==================== 渲染文件列表 ====================
+function renderFileList() {
+  fileListEl.innerHTML = '';
+  state.files.forEach(item => {
+    const div = document.createElement('div');
+    div.className = `file-item ${item.status}`;
+    div.id = `file-${item.id}`;
+    div.innerHTML = `
+      <div class="file-icon">PDF</div>
+      <div class="file-info">
+        <div class="file-name">${escHtml(item.file.name)}</div>
+        <div class="file-size">${formatSize(item.file.size)}</div>
+      </div>
+      <span class="file-status ${getStatusClass(item.status)}">${getStatusText(item.status)}</span>
+      ${item.status === 'waiting' ? `<button class="file-remove" onclick="removeFile('${item.id}')" title="移除">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>` : ''}
+    `;
+    fileListEl.appendChild(div);
+  });
+}
+
+function updateFileItemUI(id) {
+  const item = state.files.find(f => f.id === id);
+  if (!item) return;
+  const el = document.getElementById(`file-${id}`);
+  if (!el) return;
+  el.className = `file-item ${item.status}`;
+  const statusEl = el.querySelector('.file-status');
+  if (statusEl) {
+    statusEl.className = `file-status ${getStatusClass(item.status)}`;
+    statusEl.textContent = getStatusText(item.status);
+  }
+}
+
+function getStatusClass(s) {
+  return { waiting: 'status-waiting', processing: 'status-processing', done: 'status-done', error: 'status-error' }[s] || '';
+}
+function getStatusText(s) {
+  return { waiting: '等待中', processing: '解析中...', done: '✓ 完成', error: '✗ 失败' }[s] || s;
+}
+
+function removeFile(id) {
+  state.files = state.files.filter(f => f.id !== id);
+  renderFileList();
+  if (state.files.length === 0) fileListSection.classList.remove('visible');
+}
+
+clearAllBtn.addEventListener('click', () => {
+  state.files = [];
+  renderFileList();
+  fileListSection.classList.remove('visible');
+  resultsSection.classList.remove('visible');
+});
+
+// ==================== 开始解析 ====================
+analyzeBtn.addEventListener('click', startAnalysis);
+
+async function startAnalysis() {
+  const waiting = state.files.filter(f => f.status === 'waiting');
+  if (waiting.length === 0) { showToast('没有待解析的文件', 'error'); return; }
+  if (state.isRunning) return;
+  state.isRunning = true;
+  analyzeBtn.disabled = true;
+  analyzeBtn.innerHTML = `<span class="spinner"></span> 解析中，请稍候...`;
+  progressSection.classList.add('visible');
+  resultsSection.classList.remove('visible');
+  resultItems.innerHTML = '';
+
+  let done = 0;
+  const total = waiting.length;
+
+  // 逐个串行处理，避免并发过高
+  for (const item of waiting) {
+    item.status = 'processing';
+    updateFileItemUI(item.id);
+    progressText.textContent = `正在解析：${item.file.name}`;
+    progressCount.textContent = `${done} / ${total}`;
+    progressFill.style.width = `${(done / total) * 100}%`;
+
+    try {
+      const formData = new FormData();
+      formData.append('pdf', item.file);
+
+      const res = await fetch('/api/analyze', { method: 'POST', body: formData });
+      const json = await res.json();
+
+      if (json.success) {
+        item.status = 'done';
+        item.result = json.result;
+      } else {
+        item.status = 'error';
+        item.error = json.error || '解析失败';
+      }
+    } catch (e) {
+      item.status = 'error';
+      item.error = e.message || '网络错误';
+    }
+
+    updateFileItemUI(item.id);
+    done++;
+    progressCount.textContent = `${done} / ${total}`;
+    progressFill.style.width = `${(done / total) * 100}%`;
+  }
+
+  // 完成
+  state.isRunning = false;
+  analyzeBtn.disabled = false;
+  analyzeBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> 重新解析等待中的文件`;
+  progressText.textContent = `解析完成`;
+  progressFill.style.width = '100%';
+
+  renderResults();
+  showToast(`解析完成！${state.files.filter(f => f.status === 'done').length} 个成功`, 'success');
+}
+
+// ==================== 渲染结果 ====================
+function renderResults() {
+  const processed = state.files.filter(f => f.status === 'done' || f.status === 'error');
+  if (processed.length === 0) return;
+  resultsSection.classList.add('visible');
+  const doneCount = processed.filter(f => f.status === 'done').length;
+  successCount.textContent = `${doneCount} 份成功`;
+  resultItems.innerHTML = '';
+
+  processed.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'result-item';
+
+    if (item.status === 'done') {
+      const lines = parseResultLines(item.result);
+      div.innerHTML = `
+        <div class="result-item-header">
+          <span class="result-file-icon">📄</span>
+          <span class="result-filename">${escHtml(item.file.name)}</span>
+          <span class="result-status-badge success">已完成</span>
+        </div>
+        <div class="result-content">
+          ${lines.length > 0 ? renderEduLines(lines, item.result) : `<div class="raw-text">${escHtml(item.result)}</div>`}
+        </div>
+      `;
+    } else {
+      div.innerHTML = `
+        <div class="result-item-header">
+          <span class="result-file-icon">📄</span>
+          <span class="result-filename">${escHtml(item.file.name)}</span>
+          <span class="result-status-badge fail">解析失败</span>
+        </div>
+        <div class="result-content">
+          <p class="error-text">⚠ ${escHtml(item.error || '未知错误')}</p>
+        </div>
+      `;
+    }
+    resultItems.appendChild(div);
+  });
+}
+
+function parseResultLines(text) {
+  if (!text) return [];
+  return text.split('\n')
+    .map(l => l.trim())
+    .filter(l => l.startsWith('学校名称：') || l.startsWith('学校名称:'));
+}
+
+function renderEduLines(lines, rawText) {
+  if (lines.length === 0) return `<div class="raw-text">${escHtml(rawText)}</div>`;
+  return `<div class="edu-lines">` + lines.map(line => {
+    // 解析: 学校名称：xxx；学历层次：yyy
+    const schoolMatch = line.match(/学校名称[：:]\s*([^；;]+)/);
+    const levelMatch = line.match(/学历层次[：:]\s*(.+)/);
+    const school = schoolMatch ? schoolMatch[1].trim() : '';
+    const level = levelMatch ? levelMatch[1].trim() : '';
+    return `
+      <div class="edu-line">
+        <div class="edu-dot"></div>
+        <div>
+          <span class="edu-school">${escHtml(school)}</span>
+          <span class="edu-level">${getLevelTag(level)}</span>
+        </div>
+      </div>
+    `;
+  }).join('') + `</div>`;
+}
+
+function getLevelTag(level) {
+  if (!level) return '';
+  const cls = level.includes('全日制') && !level.includes('非') ? 'tag-fulltime'
+    : level.includes('非全日制') ? 'tag-parttime'
+    : level.includes('硕士') || level.includes('研究生') ? 'tag-master'
+    : level.includes('博士') ? 'tag-phd'
+    : level.includes('大专') || level.includes('专科') || level.includes('高职') ? 'tag-college'
+    : level.includes('未注明') ? 'tag-unknown'
+    : 'tag-unknown';
+  return `<span class="tag ${cls}">${escHtml(level)}</span>`;
+}
+
+// ==================== 复制 & 导出 ====================
+copyAllBtn.addEventListener('click', () => {
+  const text = buildExportText();
+  if (!text) { showToast('暂无可复制的内容', 'error'); return; }
+  navigator.clipboard.writeText(text).then(() => {
+    copyAllBtn.classList.add('copied');
+    copyAllBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> 已复制`;
+    showToast('已复制到剪贴板', 'success');
+    setTimeout(() => {
+      copyAllBtn.classList.remove('copied');
+      copyAllBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> 复制全部`;
+    }, 2000);
+  }).catch(() => showToast('复制失败，请手动选择文字复制', 'error'));
+});
+
+exportTxtBtn.addEventListener('click', () => {
+  const text = buildExportText();
+  if (!text) { showToast('暂无可导出的内容', 'error'); return; }
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `教育信息提取结果_${new Date().toLocaleDateString('zh-CN').replace(/\//g, '-')}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('文件已下载', 'success');
+});
+
+function buildExportText() {
+  const done = state.files.filter(f => f.status === 'done' && f.result);
+  if (done.length === 0) return '';
+  return done.map(item => {
+    const lines = [`【文件：${item.file.name}】`, item.result, ''];
+    return lines.join('\n');
+  }).join('\n');
+}
+
+// ==================== 工具函数 ====================
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function showToast(msg, type = 'info') {
+  const toast = document.getElementById('toast');
+  toast.textContent = (type === 'success' ? '✓ ' : type === 'error' ? '✗ ' : '') + msg;
+  toast.className = `show ${type}`;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>

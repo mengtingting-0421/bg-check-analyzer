@@ -1,0 +1,20 @@
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+# 将 /api/* 重定向到 Netlify Functions，前端代码无需修改
+[[redirects]]
+  from = "/api/analyze"
+  to = "/.netlify/functions/analyze"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/health"
+  to = "/.netlify/functions/health"
+  status = 200
+  force = true
+
+[functions]
+  # 延长超时时间（免费版最大 10 秒，需升级 Pro 可达 26 秒）
+  node_bundler = "esbuild"
